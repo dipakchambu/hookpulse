@@ -31,6 +31,37 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const INITIAL_USAGE = { remaining: FREE_CHECKS, resetAt: 0 };
 const SAMPLE_SCRIPT =
   "I thought saving money meant cutting every small thing, like coffee and dinner with friends. But checking three forgotten subscriptions made the biggest difference. Here's a five-minute audit that helped me keep more of my paycheck every month without coupons.";
+const POLICY_TEXT = {
+  terms: {
+    title: "Terms & Conditions",
+    paragraphs: [
+      "HookPulse provides a digital, AI-assisted script-analysis service that reviews short-form video scripts and offers editing, retention, and packaging suggestions.",
+      "You may use HookPulse for personal or commercial creator work. You are responsible for the content you submit and for having the rights and permissions needed to use it.",
+      "AI suggestions are provided for informational and creative assistance. Results vary, and HookPulse does not guarantee views, engagement, revenue, or viral outcomes.",
+    ],
+  },
+  privacy: {
+    title: "Privacy Policy",
+    paragraphs: [
+      "Scripts and transcripts you submit are processed through AI APIs solely to generate your requested audit. HookPulse does not sell your scripts or transcripts.",
+      "Payment details are handled by Razorpay. HookPulse does not collect or store your full payment-card details. Your Pro status and license key are stored in your browser’s local storage.",
+      "Information sent to service providers is used to operate the service and provide the features you request.",
+    ],
+  },
+  refunds: {
+    title: "Refund Policy",
+    paragraphs: [
+      "HookPulse Pro is a digital service with access provided immediately after payment verification and license-key issuance.",
+      "If a technical issue prevents you from activating or accessing Pro, contact support@hookpulse.app. We will review refund requests related to unresolved access issues within 48 hours of receiving them.",
+    ],
+  },
+  contact: {
+    title: "Contact Us",
+    paragraphs: [
+      "For account, payment, privacy, or technical support, email support@hookpulse.app. We aim to respond to all support requests within 24 hours.",
+    ],
+  },
+};
 
 function subscribeToReadiness() {
   return () => {};
@@ -192,6 +223,7 @@ export default function Home() {
   const [paymentClaimError, setPaymentClaimError] = useState("");
   const [backupLicenseKey, setBackupLicenseKey] = useState("");
   const [paymentBannerDismissed, setPaymentBannerDismissed] = useState(false);
+  const [activePolicy, setActivePolicy] = useState(null);
 
   const wordCount = useMemo(
     () => script.trim().split(/\s+/).filter(Boolean).length,
@@ -716,11 +748,30 @@ export default function Home() {
           </section>
         )}
 
-        <footer className="mx-auto mt-12 flex max-w-3xl flex-col items-center justify-between gap-3 border-t border-white/[0.06] pt-5 text-[11px] text-zinc-600 sm:flex-row">
-          <p>Made for creators who respect the first three seconds.</p>
-          <a href="mailto:hello@hookpulse.app" className="inline-flex items-center gap-1 transition hover:text-zinc-400">
-            HookPulse <ArrowUpRight size={12} />
-          </a>
+        <footer className="mx-auto mt-12 flex max-w-5xl flex-col items-center justify-between gap-4 border-t border-white/[0.06] pt-5 text-xs text-zinc-500 sm:flex-row">
+          <p className="text-center text-zinc-600 sm:text-left">
+            Made for creators who respect the first three seconds.
+          </p>
+          <nav aria-label="Policies and support" className="flex flex-wrap justify-center gap-x-5 gap-y-2">
+            {[
+              ["terms", "Terms & Conditions"],
+              ["privacy", "Privacy Policy"],
+              ["refunds", "Refund Policy"],
+              ["contact", "Contact Us"],
+            ].map(([policy, label]) => (
+              <a
+                key={policy}
+                href={`#${policy}`}
+                onClick={(event) => {
+                  event.preventDefault();
+                  setActivePolicy(policy);
+                }}
+                className="transition hover:text-zinc-200"
+              >
+                {label}
+              </a>
+            ))}
+          </nav>
         </footer>
       </div>
 
@@ -819,6 +870,57 @@ export default function Home() {
                 <RotateCcw size={11} /> Reset Demo Limit
               </button>
             )}
+          </section>
+        </div>
+      )}
+
+      {activePolicy && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setActivePolicy(null);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="policy-title"
+            className="relative max-h-[85vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-white/10 bg-zinc-900 p-6 shadow-2xl shadow-black/50 sm:p-8"
+          >
+            <button
+              type="button"
+              onClick={() => setActivePolicy(null)}
+              aria-label="Close policy"
+              className="absolute right-4 top-4 rounded-lg p-2 text-zinc-500 transition hover:bg-white/[0.06] hover:text-white"
+            >
+              <X size={17} />
+            </button>
+            <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.18em] text-violet-300">
+              HookPulse
+            </p>
+            <h2 id="policy-title" className="mb-5 pr-8 text-2xl font-semibold tracking-tight text-white">
+              {POLICY_TEXT[activePolicy].title}
+            </h2>
+            <div className="space-y-4 text-sm leading-6 text-zinc-300">
+              {POLICY_TEXT[activePolicy].paragraphs.map((paragraph) => (
+                <p key={paragraph}>
+                  {paragraph.split(/(support@hookpulse\.app)/g).map((part, index) =>
+                    part === "support@hookpulse.app" ? (
+                      <a
+                        key={index}
+                        href="mailto:support@hookpulse.app"
+                        className="font-medium text-violet-300 underline decoration-violet-300/30 underline-offset-4 hover:text-violet-200"
+                      >
+                        {part}
+                      </a>
+                    ) : (
+                      <span key={index}>{part}</span>
+                    ),
+                  )}
+                </p>
+              ))}
+            </div>
           </section>
         </div>
       )}
