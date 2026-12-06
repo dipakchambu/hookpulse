@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   ArrowDown,
   ArrowUpRight,
@@ -75,6 +75,14 @@ function parseProState(snapshot) {
     // Ignore malformed local data and keep the account on the free plan.
   }
   return { isPro: false, licenseKey: "" };
+}
+
+function saveProLicense(licenseKey) {
+  localStorage.setItem(
+    PRO_STORAGE_KEY,
+    JSON.stringify({ isPro: true, licenseKey }),
+  );
+  window.dispatchEvent(new Event("hookpulse-pro-change"));
 }
 
 function getStoredUsage() {
@@ -180,12 +188,53 @@ export default function Home() {
   const [licenseInput, setLicenseInput] = useState("");
   const [activationLoading, setActivationLoading] = useState(false);
   const [activationFeedback, setActivationFeedback] = useState(null);
+  const [paymentClaimStatus, setPaymentClaimStatus] = useState("idle");
+  const [paymentClaimError, setPaymentClaimError] = useState("");
+  const [backupLicenseKey, setBackupLicenseKey] = useState("");
+  const [paymentBannerDismissed, setPaymentBannerDismissed] = useState(false);
 
   const wordCount = useMemo(
     () => script.trim().split(/\s+/).filter(Boolean).length,
     [script],
   );
   const duration = Math.ceil(wordCount / 2.3);
+
+  useEffect(() => {
+    const paymentId = new URLSearchParams(window.location.search).get("razorpay_payment_id");
+    if (!paymentId) return undefined;
+
+    window.history.replaceState({}, "", window.location.pathname);
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      setPaymentClaimStatus("verifying");
+      try {
+        const response = await fetch("/api/claim-razorpay", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ paymentId }),
+        });
+        const payload = await response.json();
+        if (!response.ok || payload.valid !== true || !payload.licenseKey) {
+          throw new Error(payload.error || "Payment could not be verified.");
+        }
+
+        if (!active) return;
+        saveProLicense(payload.licenseKey);
+        setBackupLicenseKey(payload.licenseKey);
+        setPaymentBannerDismissed(false);
+        setPaymentClaimStatus("verified");
+      } catch (claimError) {
+        if (!active) return;
+        setPaymentClaimError(claimError.message || "Payment could not be verified. Please try again.");
+        setPaymentClaimStatus("error");
+      }
+    }, 0);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, []);
 
   function persistUsage(nextUsage) {
     setUsage(nextUsage);
@@ -242,8 +291,10 @@ export default function Home() {
 
   async function activateLicense(event) {
     event.preventDefault();
-    const normalizedKey = licenseInput.trim().toUpperCase();
-    if (!normalizedKey) {
+    const submittedValue = licenseInput.trim();
+    const isRazorpayPayment = /^pay_/i.test(submittedValue);
+    const normalizedKey = submittedValue.toUpperCase();
+    if (!submittedValue) {
       setActivationFeedback({ type: "error", message: "Enter a license key to activate Pro." });
       return;
     }
@@ -251,13 +302,20 @@ export default function Home() {
     setActivationLoading(true);
     setActivationFeedback(null);
     try {
-      const response = await fetch("/api/verify-license", {
+      const response = await fetch(
+        isRazorpayPayment ? "/api/claim-razorpay" : "/api/verify-license",
+        {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ licenseKey: normalizedKey }),
-      });
+          body: JSON.stringify(
+            isRazorpayPayment
+              ? { paymentId: submittedValue }
+              : { licenseKey: normalizedKey },
+          ),
+        },
+      );
       const payload = await response.json();
-      if (!response.ok || payload.valid !== true) {
+      if (!response.ok || payload.valid !== true || (isRazorpayPayment && !payload.licenseKey)) {
         setActivationFeedback({
           type: "error",
           message: payload.error || "Invalid or expired license key.",
@@ -265,14 +323,18 @@ export default function Home() {
         return;
       }
 
-      localStorage.setItem(
-        PRO_STORAGE_KEY,
-        JSON.stringify({ isPro: true, licenseKey: normalizedKey }),
-      );
-      window.dispatchEvent(new Event("hookpulse-pro-change"));
+      const activatedLicenseKey = payload.licenseKey || normalizedKey;
+      saveProLicense(activatedLicenseKey);
+      if (isRazorpayPayment) {
+        setBackupLicenseKey(activatedLicenseKey);
+        setPaymentBannerDismissed(false);
+        setPaymentClaimStatus("verified");
+      }
       setActivationFeedback({
         type: "success",
-        message: "Pro Unlocked! Enjoy unlimited audits.",
+        message: isRazorpayPayment
+          ? "Payment verified! Pro is unlocked. Save your backup key from the banner."
+          : "Pro Unlocked! Enjoy unlimited audits.",
       });
       window.setTimeout(() => setShowUpgrade(false), 1400);
     } catch (activationError) {
@@ -329,6 +391,68 @@ export default function Home() {
           </div>
         </div>
       </header>
+
+      {(paymentClaimStatus === "verifying" ||
+        (paymentClaimStatus === "verified" && !paymentBannerDismissed) ||
+        (paymentClaimStatus === "error" && !paymentBannerDismissed)) && (
+        <div className="mx-auto max-w-6xl px-4 pt-4 sm:px-6">
+          {paymentClaimStatus === "verifying" && (
+            <div
+              role="status"
+              className="flex items-center justify-center gap-2 rounded-xl border border-violet-300/20 bg-violet-300/[0.08] px-4 py-3 text-sm text-violet-100"
+            >
+              <LoaderCircle size={16} className="animate-spin" />
+              Verifying your payment...
+            </div>
+          )}
+          {paymentClaimStatus === "verified" && (
+            <div
+              role="status"
+              className="flex flex-col gap-3 rounded-xl border border-emerald-300/20 bg-emerald-300/[0.08] p-4 text-emerald-100 sm:flex-row sm:items-center"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold">
+                  Payment Verified! HookPulse Pro is unlocked. Save your backup license key for other devices:
+                </p>
+                <p className="mt-2 break-all rounded-lg border border-emerald-200/10 bg-black/20 px-3 py-2 font-mono text-sm text-emerald-200">
+                  {backupLicenseKey}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <CopyButton
+                  value={backupLicenseKey}
+                  label="Copy Key"
+                  className="border-emerald-200/20 text-emerald-100 hover:border-emerald-200/40 hover:bg-emerald-200/10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setPaymentBannerDismissed(true)}
+                  aria-label="Dismiss payment confirmation"
+                  className="rounded-lg p-2 text-emerald-100/70 transition hover:bg-emerald-200/10 hover:text-emerald-50"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            </div>
+          )}
+          {paymentClaimStatus === "error" && (
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-3 rounded-xl border border-rose-300/20 bg-rose-300/[0.08] px-4 py-3 text-sm text-rose-200"
+            >
+              <span>{paymentClaimError}</span>
+              <button
+                type="button"
+                onClick={() => setPaymentBannerDismissed(true)}
+                aria-label="Dismiss payment error"
+                className="rounded-lg p-1.5 transition hover:bg-rose-200/10"
+              >
+                <X size={15} />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="relative mx-auto max-w-6xl px-4 pb-20 pt-10 sm:px-6 sm:pt-14">
         <section className="mx-auto mb-9 max-w-3xl text-center sm:mb-11">
@@ -657,7 +781,7 @@ export default function Home() {
                 id="license-key"
                 value={licenseInput}
                 onChange={(event) => setLicenseInput(event.target.value)}
-                placeholder="Paste your license key (e.g. HP-PRO-...)"
+                placeholder="Paste a Razorpay Payment ID (pay_...) or license key"
                 autoComplete="off"
                 maxLength={100}
                 className="h-11 w-full rounded-xl border border-white/[0.1] bg-zinc-950 px-3.5 text-sm text-white outline-none transition placeholder:text-zinc-600 focus:border-violet-400/50 focus:ring-2 focus:ring-violet-400/10"
