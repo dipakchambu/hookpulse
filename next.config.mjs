@@ -4,15 +4,6 @@ const nextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   serverExternalPackages: ["@google/genai"],
-  turbopack: {
-    root: process.cwd(),
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
-      },
-    },
-  },
 };
 
 export default nextConfig;
