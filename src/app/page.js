@@ -639,7 +639,7 @@ export default function Home() {
               <p className="mt-1 text-xs text-zinc-500">or ₹299/mo · Cancel anytime</p>
             </div>
             <a
-              href="https://rzp.io/l/your-payment-link"
+              href="https://rzp.io/rzp/l0ypbnU"
               target="_blank"
               rel="noopener noreferrer"
               className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-sm font-bold text-white transition hover:from-violet-500 hover:to-fuchsia-500"
