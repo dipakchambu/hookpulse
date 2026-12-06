@@ -305,8 +305,8 @@ export default function Home() {
       const response = await fetch(
         isRazorpayPayment ? "/api/claim-razorpay" : "/api/verify-license",
         {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(
             isRazorpayPayment
               ? { paymentId: submittedValue }
